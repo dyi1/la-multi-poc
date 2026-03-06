@@ -11,6 +11,7 @@ import {
 
 interface StartFullModeSessionRequestBody {
   pushToTalk?: boolean;
+  context_id?: string;
 }
 
 export async function POST(request: NextRequest) {
@@ -21,6 +22,7 @@ export async function POST(request: NextRequest) {
       .json()
       .catch(() => ({}));
     const pushToTalk = body.pushToTalk === true;
+    const contextId = body.context_id || CONTEXT_ID;
     const res = await fetch(`${API_URL}/v1/sessions/token`, {
       method: "POST",
       headers: {
@@ -32,11 +34,11 @@ export async function POST(request: NextRequest) {
         avatar_id: AVATAR_ID,
         avatar_persona: {
           voice_id: VOICE_ID,
-          context_id: CONTEXT_ID,
+          context_id: contextId,
           language: LANGUAGE,
         },
         ...(pushToTalk && { interactivity_type: "PUSH_TO_TALK" }),
-        is_sandbox: IS_SANDBOX,
+        is_sandbox: false,
       }),
     });
 

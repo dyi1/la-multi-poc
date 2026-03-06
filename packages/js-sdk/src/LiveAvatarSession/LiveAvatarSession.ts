@@ -59,6 +59,7 @@ export class LiveAvatarSession extends (EventEmitter as new () => TypedEmitter<
   private _sessionEventSocket: WebSocket | null = null;
 
   private _state: SessionState = SessionState.INACTIVE;
+  private _suppressDisconnect = false;
   private _remoteAudioTrack: RemoteAudioTrack | null = null;
   private _remoteVideoTrack: RemoteVideoTrack | null = null;
 
@@ -105,8 +106,28 @@ export class LiveAvatarSession extends (EventEmitter as new () => TypedEmitter<
     return this._voiceChat;
   }
 
+  public get liveKitRoom(): Room {
+    return this.room;
+  }
+
+  public get sessionId(): string | null {
+    return this._sessionInfo?.session_id ?? null;
+  }
+
   public get maxSessionDuration(): number | null {
     return this._sessionInfo?.max_session_duration ?? null;
+  }
+
+  public get livekitUrl(): string | null {
+    return this._sessionInfo?.livekit_url ?? null;
+  }
+
+  public get livekitClientToken(): string | null {
+    return this._sessionInfo?.livekit_client_token ?? null;
+  }
+
+  public set suppressDisconnect(value: boolean) {
+    this._suppressDisconnect = value;
   }
 
   public async start(): Promise<void> {
@@ -122,6 +143,7 @@ export class LiveAvatarSession extends (EventEmitter as new () => TypedEmitter<
       const livekitRoomUrl = this._sessionInfo.livekit_url;
       const livekitClientToken = this._sessionInfo.livekit_client_token;
       const websocketUrl = this._sessionInfo.ws_url;
+      console.log(">>> [DIAG] ws_url:", websocketUrl ?? "NOT PROVIDED");
 
       // Connect to LiveKit room if provided
       if (livekitRoomUrl && livekitClientToken) {
@@ -149,6 +171,7 @@ export class LiveAvatarSession extends (EventEmitter as new () => TypedEmitter<
   }
 
   public async stop(): Promise<void> {
+    console.log(">>> [DIAG] stop() called by client");
     if (!this.assertConnected()) {
       return;
     }
@@ -180,7 +203,7 @@ export class LiveAvatarSession extends (EventEmitter as new () => TypedEmitter<
     this._remoteAudioTrack.attach(element);
   }
 
-  public message(message: string): void {
+  public message(message: string, agentId?: string): void {
     if (!this.assertConnected()) {
       return;
     }
@@ -188,11 +211,12 @@ export class LiveAvatarSession extends (EventEmitter as new () => TypedEmitter<
     const data = {
       event_type: CommandEventsEnum.AVATAR_SPEAK_RESPONSE,
       text: message,
+      ...(agentId && { agent_id: agentId }),
     };
     this.sendCommandEvent(data as CommandEvent);
   }
 
-  public repeat(message: string): void {
+  public repeat(message: string, agentId?: string): void {
     if (!this.assertConnected()) {
       return;
     }
@@ -200,11 +224,12 @@ export class LiveAvatarSession extends (EventEmitter as new () => TypedEmitter<
     const data = {
       event_type: CommandEventsEnum.AVATAR_SPEAK_TEXT,
       text: message,
+      ...(agentId && { agent_id: agentId }),
     };
     this.sendCommandEvent(data as CommandEvent);
   }
 
-  public repeatAudio(audio: string): void {
+  public repeatAudio(audio: string, agentId?: string): void {
     if (!this.assertConnected()) {
       return;
     }
@@ -218,39 +243,43 @@ export class LiveAvatarSession extends (EventEmitter as new () => TypedEmitter<
     const data = {
       event_type: CommandEventsEnum.AVATAR_SPEAK_AUDIO,
       audio: audio,
+      ...(agentId && { agent_id: agentId }),
     };
     this.sendCommandEvent(data as CommandEvent);
   }
 
-  public startListening(): void {
+  public startListening(agentId?: string): void {
     if (!this.assertConnected()) {
       return;
     }
 
     const data = {
       event_type: CommandEventsEnum.AVATAR_START_LISTENING,
+      ...(agentId && { agent_id: agentId }),
     };
     this.sendCommandEvent(data as CommandEvent);
   }
 
-  public stopListening(): void {
+  public stopListening(agentId?: string): void {
     if (!this.assertConnected()) {
       return;
     }
 
     const data = {
       event_type: CommandEventsEnum.AVATAR_STOP_LISTENING,
+      ...(agentId && { agent_id: agentId }),
     };
     this.sendCommandEvent(data as CommandEvent);
   }
 
-  public interrupt(): void {
+  public interrupt(agentId?: string): void {
     if (!this.assertConnected()) {
       return;
     }
 
     const data = {
       event_type: CommandEventsEnum.AVATAR_INTERRUPT,
+      ...(agentId && { agent_id: agentId }),
     };
     this.sendCommandEvent(data as CommandEvent);
   }
@@ -260,8 +289,13 @@ export class LiveAvatarSession extends (EventEmitter as new () => TypedEmitter<
     this.room.on(
       RoomEvent.TrackSubscribed,
       (track, _publication, participant) => {
+        console.log(
+          ">>> [DIAG] TrackSubscribed:",
+          participant.identity,
+          track.kind,
+        );
         // We need to actively track the HeyGen participant's tracks
-        if (participant.identity !== HEYGEN_PARTICIPANT_ID) {
+        if (!participant.identity.startsWith(HEYGEN_PARTICIPANT_ID)) {
           return;
         }
 
@@ -305,6 +339,7 @@ export class LiveAvatarSession extends (EventEmitter as new () => TypedEmitter<
     });
 
     this.room.on(RoomEvent.ParticipantConnected, (participant) => {
+      console.log(">>> [DIAG] ParticipantConnected:", participant.identity);
       console.warn("participantConnected", participant);
     });
 
@@ -317,6 +352,7 @@ export class LiveAvatarSession extends (EventEmitter as new () => TypedEmitter<
     });
 
     this.room.on(RoomEvent.Disconnected, () => {
+      console.log(">>> [DIAG] RoomEvent.Disconnected fired");
       this.handleRoomDisconnect();
     });
 
@@ -373,21 +409,29 @@ export class LiveAvatarSession extends (EventEmitter as new () => TypedEmitter<
       return;
     }
 
-    const { type, event_id } = eventData;
+    const { type, event_id, agent_id } = eventData;
+    const agentField = agent_id ? { agent_id } : {};
     if (type === "agent.speak_started") {
       this.emit(AgentEventsEnum.AVATAR_SPEAK_STARTED, {
         event_type: AgentEventsEnum.AVATAR_SPEAK_STARTED,
         event_id: event_id,
+        ...agentField,
       });
     } else if (type === "agent.speak_ended") {
       this.emit(AgentEventsEnum.AVATAR_SPEAK_ENDED, {
         event_type: AgentEventsEnum.AVATAR_SPEAK_ENDED,
         event_id: event_id,
+        ...agentField,
       });
     }
   }
 
   private handleWebSocketDisconnect(): void {
+    console.log(">>> [DIAG] handleWebSocketDisconnect called");
+    if (this._suppressDisconnect) {
+      console.log(">>> [DIAG] handleWebSocketDisconnect suppressed");
+      return;
+    }
     if (
       this.state === SessionState.DISCONNECTING ||
       this.state === SessionState.DISCONNECTED
@@ -433,6 +477,7 @@ export class LiveAvatarSession extends (EventEmitter as new () => TypedEmitter<
   }
 
   private async cleanup(): Promise<void> {
+    console.log(">>> [DIAG] cleanup() called, stack:", new Error().stack);
     this.connectionQualityIndicator.stop();
     this.voiceChat.stop();
     if (this._remoteAudioTrack) {
@@ -476,6 +521,11 @@ export class LiveAvatarSession extends (EventEmitter as new () => TypedEmitter<
   }
 
   private handleRoomDisconnect(): void {
+    console.log(">>> [DIAG] handleRoomDisconnect called");
+    if (this._suppressDisconnect) {
+      console.log(">>> [DIAG] handleRoomDisconnect suppressed");
+      return;
+    }
     this.cleanup();
     this.postStop(SessionDisconnectReason.UNKNOWN_REASON);
   }
@@ -488,7 +538,9 @@ export class LiveAvatarSession extends (EventEmitter as new () => TypedEmitter<
     ) {
       this.sendCommandEventToWebSocket(commandEvent);
     } else if (this.room.state === "connected") {
-      const data = new TextEncoder().encode(JSON.stringify(commandEvent));
+      // Include agent_id in the payload if present
+      const payload: Record<string, unknown> = { ...commandEvent };
+      const data = new TextEncoder().encode(JSON.stringify(payload));
       this.room.localParticipant.publishData(data, {
         reliable: true,
         topic: LIVEKIT_COMMAND_CHANNEL_TOPIC,
@@ -522,6 +574,8 @@ export class LiveAvatarSession extends (EventEmitter as new () => TypedEmitter<
 
     const event_type = commandEvent.event_type;
     const event_id = this.generateEventId();
+    const agent_id = commandEvent.agent_id;
+    const agentField = agent_id ? { agent_id } : {};
     let audioChunks: string[] = [];
     switch (event_type) {
       case CommandEventsEnum.AVATAR_SPEAK_AUDIO:
@@ -532,6 +586,7 @@ export class LiveAvatarSession extends (EventEmitter as new () => TypedEmitter<
               type: "agent.speak",
               event_id: event_id,
               audio: audioChunk,
+              ...agentField,
             }),
           );
         }
@@ -539,6 +594,7 @@ export class LiveAvatarSession extends (EventEmitter as new () => TypedEmitter<
           JSON.stringify({
             type: "agent.speak_end",
             event_id: event_id,
+            ...agentField,
           }),
         );
         return;
@@ -547,6 +603,7 @@ export class LiveAvatarSession extends (EventEmitter as new () => TypedEmitter<
           JSON.stringify({
             type: "agent.interrupt",
             event_id: event_id,
+            ...agentField,
           }),
         );
         return;
@@ -555,6 +612,7 @@ export class LiveAvatarSession extends (EventEmitter as new () => TypedEmitter<
           JSON.stringify({
             type: "agent.start_listening",
             event_id: event_id,
+            ...agentField,
           }),
         );
         return;
@@ -563,6 +621,7 @@ export class LiveAvatarSession extends (EventEmitter as new () => TypedEmitter<
           JSON.stringify({
             type: "agent.stop_listening",
             event_id: event_id,
+            ...agentField,
           }),
         );
         return;

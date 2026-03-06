@@ -38,6 +38,7 @@ export type AgentEventData<
 > = {
   event_id: string;
   event_type: T;
+  agent_id?: string;
 } & U;
 
 export type AgentEvent =
@@ -81,6 +82,7 @@ export const getAgentEventEmitArgs = (
         const payload: AgentEventData<AgentEventsEnum.USER_SPEAK_STARTED> = {
           event_id: event.event_id,
           event_type: event.event_type,
+          ...(event.agent_id && { agent_id: event.agent_id }),
         };
         return [AgentEventsEnum.USER_SPEAK_STARTED, payload];
       }
@@ -88,6 +90,7 @@ export const getAgentEventEmitArgs = (
         const payload: AgentEventData<AgentEventsEnum.USER_SPEAK_ENDED> = {
           event_id: event.event_id,
           event_type: event.event_type,
+          ...(event.agent_id && { agent_id: event.agent_id }),
         };
         return [AgentEventsEnum.USER_SPEAK_ENDED, payload];
       }
@@ -99,6 +102,7 @@ export const getAgentEventEmitArgs = (
           event_id: event.event_id,
           event_type: event.event_type,
           text: event.text,
+          ...(event.agent_id && { agent_id: event.agent_id }),
         };
         return [AgentEventsEnum.USER_TRANSCRIPTION, payload];
       }
@@ -106,6 +110,7 @@ export const getAgentEventEmitArgs = (
         const payload: AgentEventData<AgentEventsEnum.AVATAR_SPEAK_STARTED> = {
           event_id: event.event_id,
           event_type: event.event_type,
+          ...(event.agent_id && { agent_id: event.agent_id }),
         };
         return [AgentEventsEnum.AVATAR_SPEAK_STARTED, payload];
       }
@@ -113,6 +118,7 @@ export const getAgentEventEmitArgs = (
         const payload: AgentEventData<AgentEventsEnum.AVATAR_SPEAK_ENDED> = {
           event_id: event.event_id,
           event_type: event.event_type,
+          ...(event.agent_id && { agent_id: event.agent_id }),
         };
         return [AgentEventsEnum.AVATAR_SPEAK_ENDED, payload];
       }
@@ -124,6 +130,7 @@ export const getAgentEventEmitArgs = (
           event_id: event.event_id,
           event_type: event.event_type,
           text: event.text,
+          ...(event.agent_id && { agent_id: event.agent_id }),
         };
         return [AgentEventsEnum.AVATAR_TRANSCRIPTION, payload];
       }
@@ -155,6 +162,7 @@ type CommandEventData<
   U extends object = object,
 > = {
   event_type: T;
+  agent_id?: string;
 } & U;
 
 export type CommandEvent =
