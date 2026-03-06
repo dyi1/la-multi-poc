@@ -25,3 +25,6 @@ export {
   VoiceChatEvent,
   SessionInteractivityMode,
 } from "./VoiceChat";
+
+// Re-export from livekit-client for convenience
+export { RoomEvent } from "livekit-client";

@@ -5,9 +5,9 @@ export const useTextChat = (mode: "FULL" | "LITE") => {
   const { sessionRef } = useLiveAvatarContext();
 
   const sendMessage = useCallback(
-    async (message: string) => {
+    async (message: string, agentId?: string) => {
       if (mode === "FULL") {
-        return sessionRef.current.message(message);
+        return sessionRef.current.message(message, agentId);
       } else if (mode === "LITE") {
         const response = await fetch("/api/openai-chat-complete", {
           method: "POST",
@@ -20,7 +20,7 @@ export const useTextChat = (mode: "FULL" | "LITE") => {
         });
         const { audio } = await res.json();
         // Have the avatar repeat the audio
-        return sessionRef.current.repeatAudio(audio);
+        return sessionRef.current.repeatAudio(audio, agentId);
       }
     },
     [sessionRef, mode],
